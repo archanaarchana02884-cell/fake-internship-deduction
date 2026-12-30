@@ -61,7 +61,7 @@ export default function Footer() {
                   User Login: <code className="font-mono text-emerald-500">demo@internshield.app</code> / <code className="font-mono text-emerald-500">Demo@1234</code>
                 </span>
                 <span className="text-xs text-slate-500 dark:text-slate-500 block pt-1">
-                  Admin Login: <code className="font-mono text-amber-500">admin@internshield.app</code> / <code className="font-mono text-amber-500">Admin@1234</code>
+                  Admin access restricted to authorized administrator only.
                 </span>
               </li>
               <li>

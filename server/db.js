@@ -178,23 +178,44 @@ export async function seedDatabase() {
     demoUserId = Number(info.lastInsertRowid);
   }
 
-  // Seed separate administrator account
-  const existingAdmin = db.prepare('SELECT id FROM users WHERE email = ?').get('admin@internshield.app');
-  if (!existingAdmin) {
-    db.prepare('INSERT INTO users (name, email, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)').run(
-      'System Administrator',
-      'admin@internshield.app',
-      hashPassword('Admin@1234'),
-      'admin'
-    );
-    logAudit({
-      email: 'admin@internshield.app',
-      role: 'system',
-      action: 'ADMIN_ACCOUNT_SEEDED',
-      target: 'users',
-      status: 'success',
-      details: 'Default admin account initialized with salted scrypt password hash.',
-    });
+  // Ensure strictly ONE authorized administrator account configured via env
+  const authorizedAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const authorizedAdminPassword = process.env.ADMIN_PASSWORD || '';
+
+  if (authorizedAdminEmail && authorizedAdminPassword) {
+    // Demote/remove any old default admin accounts so only the authorized admin email has admin role
+    db.prepare("DELETE FROM users WHERE role = 'admin' AND LOWER(email) != ?").run(authorizedAdminEmail);
+
+    const existingAdmin = db
+      .prepare('SELECT id FROM users WHERE LOWER(email) = ?')
+      .get(authorizedAdminEmail);
+
+    if (!existingAdmin) {
+      db.prepare('INSERT INTO users (name, email, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)').run(
+        'Administrator',
+        authorizedAdminEmail,
+        hashPassword(authorizedAdminPassword),
+        'admin'
+      );
+      logAudit({
+        email: authorizedAdminEmail,
+        role: 'system',
+        action: 'ADMIN_ACCOUNT_CONFIGURED',
+        target: 'users',
+        status: 'success',
+        details: 'Authorized administrator account initialized with salted scrypt password hash.',
+      });
+    } else {
+      db.prepare(`
+        UPDATE users
+        SET role = 'admin',
+            password_hash = ?,
+            is_active = 1,
+            failed_login_attempts = 0,
+            locked_until = NULL
+        WHERE id = ?
+      `).run(hashPassword(authorizedAdminPassword), existingAdmin.id);
+    }
   }
 
   // Seed reported scams blacklist

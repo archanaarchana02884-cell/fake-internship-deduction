@@ -165,6 +165,21 @@ function handleRoleLogin(req, res, expectedRole) {
   const email = parsed.data.email.toLowerCase();
   const password = parsed.data.password;
   const portalLabel = expectedRole === 'admin' ? 'Admin Portal' : 'User Portal';
+  const authorizedAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+
+  // Strictly reject any unauthorized email on the Admin Login Portal
+  if (expectedRole === 'admin' && authorizedAdminEmail && email !== authorizedAdminEmail) {
+    logAudit({
+      email,
+      role: 'admin',
+      action: 'ADMIN_UNAUTHORIZED_EMAIL',
+      target: portalLabel,
+      ipAddress: req.ip,
+      status: 'denied',
+      details: 'Unauthorized email attempted Admin Security Portal login.',
+    });
+    return res.status(401).json({ error: 'Invalid admin email or password.' });
+  }
 
   const row = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
   if (!row) {
@@ -475,6 +490,10 @@ app.post('/api/auth/register', (req, res) => {
   }
   const { name, email, password } = parsed.data;
   const normalizedEmail = email.toLowerCase();
+  const authorizedAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  if (authorizedAdminEmail && normalizedEmail === authorizedAdminEmail) {
+    return res.status(403).json({ error: 'This email is reserved for the Administrator account.' });
+  }
   const exists = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
   if (exists) {
     return res.status(409).json({ error: 'An account with this email already exists.' });
